@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useActivityStore } from '../stores/activityStore'
 import type { Sport } from '../types/garmin'
 import { estimateZonesFromHR, HR_ZONE_DEFS } from '../utils/calculations'
-import { formatDuration } from '../utils/formatters'
+import { formatDuration, formatElevation, formatDate } from '../utils/formatters'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer
@@ -28,6 +28,34 @@ export default function ZoneAnalysis() {
   }, [filtered, settings.maxHR])
 
   const totalSeconds = zoneSeconds.reduce((a, b) => a + b, 0)
+
+  const elevationStats = useMemo(() => {
+    const withElevation = filtered.filter(a => a.elevationGain > 0)
+    if (withElevation.length === 0) return null
+    const total = withElevation.reduce((sum, a) => sum + a.elevationGain, 0)
+    const avg = total / withElevation.length
+    const max = withElevation.reduce((best, a) => a.elevationGain > best.elevationGain ? a : best)
+    const top5 = [...withElevation].sort((a, b) => b.elevationGain - a.elevationGain).slice(0, 5)
+    return { total, avg, max, top5 }
+  }, [filtered])
+
+  const weeklyElevationData = useMemo(() => {
+    const weeks: Record<string, number> = {}
+    for (const act of filtered) {
+      if (!act.elevationGain) continue
+      const d = new Date(act.startTime)
+      const day = d.getDay()
+      const diff = day === 0 ? -6 : 1 - day
+      const monday = new Date(d)
+      monday.setDate(d.getDate() + diff)
+      const weekKey = monday.toISOString().slice(0, 10)
+      weeks[weekKey] = (weeks[weekKey] ?? 0) + act.elevationGain
+    }
+    return Object.entries(weeks)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-24)
+      .map(([date, elevation]) => ({ date: date.slice(5), elevation: Math.round(elevation) }))
+  }, [filtered])
 
   const weeklyZoneData = useMemo(() => {
     const weeks: Record<string, number[]> = {}
@@ -115,6 +143,63 @@ export default function ZoneAnalysis() {
               ))}
             </BarChart>
           </ResponsiveContainer>
+        </div>
+      )}
+
+      {elevationStats && (
+        <div className="mt-8 space-y-4">
+          <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">Desnivel acumulado</h2>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
+              <div className="text-xs text-slate-500 mb-1">Total</div>
+              <div className="text-2xl font-bold text-emerald-400">{formatElevation(elevationStats.total)}</div>
+            </div>
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
+              <div className="text-xs text-slate-500 mb-1">Media por actividad</div>
+              <div className="text-2xl font-bold text-slate-100">{formatElevation(elevationStats.avg)}</div>
+            </div>
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
+              <div className="text-xs text-slate-500 mb-1">Récord en una salida</div>
+              <div className="text-2xl font-bold text-amber-400">{formatElevation(elevationStats.max.elevationGain)}</div>
+              <div className="text-xs text-slate-500 mt-1 truncate">{elevationStats.max.title}</div>
+            </div>
+          </div>
+
+          {weeklyElevationData.length > 0 && (
+            <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
+              <div className="text-xs text-slate-500 uppercase tracking-wider mb-4">Desnivel semanal (últimas 24 semanas)</div>
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={weeklyElevationData} margin={{ top: 5, right: 10, bottom: 5, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                  <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 10 }} />
+                  <YAxis tick={{ fill: '#64748b', fontSize: 10 }} unit="m" />
+                  <Tooltip
+                    contentStyle={{ background: '#1e293b', border: '1px solid #334155', borderRadius: 8, fontSize: 12 }}
+                    labelStyle={{ color: '#94a3b8' }}
+                    formatter={(v: unknown) => [`${Number(v).toLocaleString('es-ES')} m`, 'Desnivel']}
+                  />
+                  <Bar dataKey="elevation" fill="#10b981" radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          <div className="bg-slate-800/60 border border-slate-700/50 rounded-xl p-4">
+            <div className="text-xs text-slate-500 uppercase tracking-wider mb-3">Top 5 actividades por desnivel</div>
+            <div className="space-y-2">
+              {elevationStats.top5.map((act, i) => (
+                <div key={act.id} className="flex items-center gap-3">
+                  <div className="w-5 text-xs font-bold text-slate-500 text-right">{i + 1}</div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm text-slate-200 truncate">{act.title}</div>
+                    <div className="text-xs text-slate-500">{formatDate(act.startTime)}</div>
+                  </div>
+                  <div className="text-sm font-mono font-semibold text-emerald-400">{formatElevation(act.elevationGain)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
