@@ -13,6 +13,7 @@ Auth tokens are cached in ~/.garth/ so login only happens once.
 
 Output: ../public/data/activities.json + ../public/data/activity_{id}.json
         + ../public/data/gear.json (shoes, best-effort)
+        + ../public/data/wellness.json (sleep, HRV, Body Battery; skip with --no-wellness)
 """
 
 import argparse
@@ -221,6 +222,7 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Max activities to sync (for testing)")
     parser.add_argument("--since", type=str, default=None, help="Only sync activities after this date (YYYY-MM-DD)")
     parser.add_argument("--no-gpx", action="store_true", help="Skip GPS data download (faster)")
+    parser.add_argument("--no-wellness", action="store_true", help="Skip sleep, HRV and Body Battery download")
     args = parser.parse_args()
 
     from normalizer import normalize_summary, normalize_detail
@@ -285,7 +287,18 @@ def main():
     # Step 4: Compute and save global stats
     stats = compute_stats(summaries)
     save_json(output_dir / "stats.json", stats)
-    print(f"\nDone! Saved stats → public/data/stats.json")
+    print(f"\nSaved stats → public/data/stats.json")
+
+    # Step 5: sleep, HRV, resting HR and Body Battery (best-effort: a failure never stops the sync)
+    if not args.no_wellness:
+        print("\nFetching wellness (sleep, HRV, Body Battery)...")
+        try:
+            from wellness import sync_wellness
+            sync_wellness(api, output_dir / "wellness.json")
+        except Exception as e:
+            print(f"  WARNING: wellness: {e}")
+
+    print("\nDone!")
     print("Run 'npm run dev' to open the app.")
 
 

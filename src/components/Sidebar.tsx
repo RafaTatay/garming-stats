@@ -5,6 +5,7 @@ const NAV = [
   { to: '/', label: 'Dashboard', icon: '◉' },
   { to: '/activities', label: 'Actividades', icon: '▤' },
   { to: '/fitness', label: 'Fitness & Forma', icon: '📈' },
+  { to: '/recovery', label: 'Recuperación', icon: '🌙' },
   { to: '/zones', label: 'Zonas', icon: '🔥' },
   { to: '/performance', label: 'Rendimiento', icon: '⚡' },
   { to: '/records', label: 'Récords', icon: '🏅' },

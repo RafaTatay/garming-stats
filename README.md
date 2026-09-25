@@ -84,6 +84,7 @@ python3 fetch/sync.py --limit N
 - Inicia sesión en Garmin Connect con tu `.env`
 - Descarga la lista de actividades y los detalles de cada una
 - Descarga tus zapatillas de Garmin Connect (km, límite y actividades de cada par) para la página **Zapatillas**
+- Descarga el sueño, la HRV, la FC en reposo y el Body Battery de los últimos días para la página **Recuperación** (el histórico, hasta 26 semanas, se completa en unas pocas sincronizaciones)
 - Guarda todo en `public/data/` (archivos JSON)
 
 La primera vez puede tardar **varios minutos** si tienes muchas actividades. Verás el progreso en la terminal.
@@ -99,6 +100,9 @@ python3 fetch/sync.py --since 2024-01-01
 
 # Más rápido, sin descargar rutas GPS
 python3 fetch/sync.py --no-gpx
+
+# Sin descargar sueño, HRV ni Body Battery
+python3 fetch/sync.py --no-wellness
 ```
 
 > **Importante:** vuelve a ejecutar `python3 fetch/sync.py` cuando quieras actualizar los datos con entrenamientos nuevos. Las actividades ya descargadas no se vuelven a pedir a Garmin.

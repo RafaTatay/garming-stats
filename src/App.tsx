@@ -11,6 +11,7 @@ import Records from './pages/Records'
 import Settings from './pages/Settings'
 import PerformanceAnalysis from './pages/PerformanceAnalysis'
 import Shoes from './pages/Shoes'
+import Recovery from './pages/Recovery'
 
 export default function App() {
   const loadActivities = useActivityStore(s => s.loadActivities)
@@ -31,6 +32,7 @@ export default function App() {
             <Route path="/activities" element={<Activities />} />
             <Route path="/activity/:id" element={<ActivityDetailPage />} />
             <Route path="/fitness" element={<FitnessChartPage />} />
+            <Route path="/recovery" element={<Recovery />} />
             <Route path="/zones" element={<ZoneAnalysis />} />
             <Route path="/records" element={<Records />} />
             <Route path="/performance" element={<PerformanceAnalysis />} />
