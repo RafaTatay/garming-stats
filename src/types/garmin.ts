@@ -40,6 +40,10 @@ export interface ActivitySummary {
   vo2max: number | null
   aerobicTE: number | null
   anaerobicTE: number | null
+  activityType?: string | null  // Garmin typeKey, e.g. 'strength_training'
+  // Strength only
+  notes?: string | null         // written by the user on the session
+  sets?: number | null
   // Swimming only
   swolf?: number | null
   avgStrokesPerLength?: number | null

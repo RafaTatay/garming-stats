@@ -63,7 +63,14 @@ def normalize_summary(activity: dict) -> dict:
         "vo2max": _safe(activity, "vO2MaxValue"),
         "aerobicTE": _safe(activity, "aerobicTrainingEffect"),
         "anaerobicTE": _safe(activity, "anaerobicTrainingEffect"),
+        # Garmin's own key: `sport` lumps strength, yoga, etc. into "other"
+        "activityType": activity.get("activityType", {}).get("typeKey"),
     }
+
+    # Strength-specific: the note is where the user usually names the muscles
+    if summary["activityType"] == "strength_training":
+        summary["notes"] = activity.get("description") or None
+        summary["sets"] = _safe(activity, "activeSets") or _safe(activity, "totalSets")
 
     # Swimming-specific
     if sport == "swimming":
