@@ -82,3 +82,23 @@ export const DEFAULT_SETTINGS: UserSettings = {
   lthrRunning: 165,
   thresholdPace: 270, // ~4:30/km
 }
+
+// Shoes registered in Garmin Connect (public/data/gear.json, written by fetch/sync.py)
+export interface Shoe {
+  uuid: string
+  name: string                    // displayName, or the make and model typed in Connect
+  status: string | null           // 'active' | 'retired', as Garmin says it
+  dateBegin: string | null        // YYYY-MM-DD
+  dateEnd: string | null          // YYYY-MM-DD
+  maximumKm: number | null        // the limit set in Connect
+  totalKm: number | null
+  totalActivities: number | null
+  /** Activity ids, newest first. Empty if Garmin did not give the full list, or if the pair
+   *  has no activities yet. An activity can be on two pairs at once. */
+  activityIds: number[]
+}
+
+export interface GearData {
+  syncedAt: string                // local ISO datetime
+  gear: Shoe[]
+}

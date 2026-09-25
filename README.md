@@ -83,6 +83,7 @@ python3 fetch/sync.py --limit N
 
 - Inicia sesión en Garmin Connect con tu `.env`
 - Descarga la lista de actividades y los detalles de cada una
+- Descarga tus zapatillas de Garmin Connect (km, límite y actividades de cada par) para la página **Zapatillas**
 - Guarda todo en `public/data/` (archivos JSON)
 
 La primera vez puede tardar **varios minutos** si tienes muchas actividades. Verás el progreso en la terminal.

@@ -8,6 +8,7 @@ const NAV = [
   { to: '/zones', label: 'Zonas', icon: '🔥' },
   { to: '/performance', label: 'Rendimiento', icon: '⚡' },
   { to: '/records', label: 'Récords', icon: '🏅' },
+  { to: '/shoes', label: 'Zapatillas', icon: '👟' },
   { to: '/settings', label: 'Ajustes', icon: '⚙' },
 ]
 

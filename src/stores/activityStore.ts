@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import type { ActivitySummary, ActivityDetail, GlobalStats, UserSettings } from '../types/garmin'
+import type { ActivitySummary, ActivityDetail, GearData, GlobalStats, UserSettings } from '../types/garmin'
 import { DEFAULT_SETTINGS } from '../types/garmin'
 
 interface ActivityState {
@@ -10,11 +10,13 @@ interface ActivityState {
   loading: boolean
   error: string | null
   detailCache: Record<number, ActivityDetail>
+  gear: GearData | null
 
   loadActivities: () => Promise<void>
   loadStats: () => Promise<void>
   updateSettings: (s: Partial<UserSettings>) => void
   loadDetail: (id: number) => Promise<ActivityDetail | null>
+  loadGear: () => Promise<GearData | null>
 }
 
 export const useActivityStore = create<ActivityState>()(
@@ -26,6 +28,7 @@ export const useActivityStore = create<ActivityState>()(
       loading: false,
       error: null,
       detailCache: {},
+      gear: null,
 
       loadActivities: async () => {
         set({ loading: true, error: null })
@@ -64,6 +67,21 @@ export const useActivityStore = create<ActivityState>()(
           const detail: ActivityDetail = await res.json()
           set(state => ({ detailCache: { ...state.detailCache, [id]: detail } }))
           return detail
+        } catch {
+          return null
+        }
+      },
+
+      loadGear: async () => {
+        const cached = get().gear
+        if (cached) return cached
+        try {
+          // gear.json is optional: older syncs did not write it
+          const res = await fetch('/data/gear.json')
+          if (!res.ok) return null
+          const gear: GearData = await res.json()
+          set({ gear })
+          return gear
         } catch {
           return null
         }
