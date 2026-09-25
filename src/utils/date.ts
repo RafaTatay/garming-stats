@@ -32,3 +32,14 @@ export function isoDateOffset(days: number): string {
   d.setDate(d.getDate() - days)
   return d.toISOString().slice(0, 10)
 }
+
+// YYYY-MM-DD in local time (toISOString() would give the UTC day)
+export function localIsoDate(d: Date = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export function addDaysIso(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T12:00:00`)
+  d.setDate(d.getDate() + days)
+  return localIsoDate(d)
+}

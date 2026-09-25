@@ -12,6 +12,8 @@ Credentials are read from ../.env (GARMIN_EMAIL, GARMIN_PASSWORD).
 Auth tokens are cached in ~/.garth/ so login only happens once.
 
 Output: ../public/data/activities.json + ../public/data/activity_{id}.json
+        + ../public/data/gear.json (shoes, best-effort)
+        + ../public/data/wellness.json (sleep, HRV, Body Battery; skip with --no-wellness)
 """
 
 import argparse
@@ -19,6 +21,7 @@ import json
 import os
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -139,6 +142,75 @@ def fetch_gpx_coords(api, activity_id: int) -> list:
         return []
 
 
+def _km(meters) -> float | None:
+    """Meters → km with one decimal. None only when Garmin gives nothing: a new pair has 0 km."""
+    return None if meters is None else round(meters / 1000, 1)
+
+
+def _gear_profile_id(api):
+    """The user profile id get_gear() asks for.
+
+    Recent garminconnect versions keep it after login; older ones only give it
+    through the last used device, as the library's own example does.
+    """
+    profile_id = getattr(api, "profile_id", None)
+    if profile_id:
+        return profile_id
+    device = _try(api.get_device_last_used, label="last used device")
+    return device.get("userProfileNumber") if isinstance(device, dict) else None
+
+
+def fetch_gear(api) -> dict | None:
+    """Download the shoes registered in Garmin Connect, with their km and activities.
+
+    Returns None if the gear list could not be fetched, so the previous gear.json is kept.
+    """
+    print("\nFetching shoes...")
+    profile_id = _gear_profile_id(api)
+    if not profile_id:
+        print("  WARNING: gear: no user profile id, skipping shoes")
+        return None
+
+    raw = _try(api.get_gear, str(profile_id), label="gear")
+    if not isinstance(raw, list):
+        return None
+    shoes = [g for g in raw if isinstance(g, dict) and g.get("uuid") and g.get("gearTypeName") == "Shoes"]
+
+    # Older garminconnect versions spell it get_gear_ativities
+    get_gear_activities = getattr(api, "get_gear_activities", None) or getattr(api, "get_gear_ativities", None)
+
+    gear = []
+    for g in shoes:
+        uuid = g["uuid"]
+        stats = _try(api.get_gear_stats, uuid, label=f"gear stats {uuid}") or {}
+        total_activities = stats.get("totalActivities")
+
+        # The activities of each pair: km per period and runs with two pairs at once.
+        # If Garmin gives back fewer than it counts, the list is not trusted and stays empty.
+        activity_ids = []
+        acts = _try(get_gear_activities, uuid, label=f"gear activities {uuid}") if get_gear_activities else None
+        if isinstance(acts, list):
+            ids = [a["activityId"] for a in acts if isinstance(a, dict) and a.get("activityId")]
+            if total_activities is None or len(ids) >= total_activities:
+                activity_ids = sorted(set(ids), reverse=True)
+
+        gear.append({
+            "uuid": uuid,
+            # displayName can be None or "": then the make and model as typed in Connect
+            "name": g.get("displayName") or g.get("customMakeModel") or g.get("gearModelName") or "Zapatillas",
+            "status": g.get("gearStatusName"),
+            "dateBegin": (g.get("dateBegin") or "")[:10] or None,
+            "dateEnd": (g.get("dateEnd") or "")[:10] or None,
+            "maximumKm": _km(g.get("maximumMeters")),
+            "totalKm": _km(stats.get("totalDistance")),
+            "totalActivities": total_activities,
+            "activityIds": activity_ids,
+        })
+        time.sleep(0.3)
+
+    return {"syncedAt": datetime.now().isoformat(timespec="seconds"), "gear": gear}
+
+
 def save_json(path: Path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -150,6 +222,7 @@ def main():
     parser.add_argument("--limit", type=int, default=None, help="Max activities to sync (for testing)")
     parser.add_argument("--since", type=str, default=None, help="Only sync activities after this date (YYYY-MM-DD)")
     parser.add_argument("--no-gpx", action="store_true", help="Skip GPS data download (faster)")
+    parser.add_argument("--no-wellness", action="store_true", help="Skip sleep, HRV and Body Battery download")
     args = parser.parse_args()
 
     from normalizer import normalize_summary, normalize_detail
@@ -202,10 +275,30 @@ def main():
         # Rate limiting — critical to avoid Garmin banning the account
         time.sleep(0.5)
 
+    # Shoes — best-effort: a failure here never breaks the sync
+    try:
+        gear = fetch_gear(api)
+        if gear is not None:
+            save_json(output_dir / "gear.json", gear)
+            print(f"Saved {len(gear['gear'])} shoes → public/data/gear.json")
+    except Exception as e:
+        print(f"  WARNING: gear: {e}")
+
     # Step 4: Compute and save global stats
     stats = compute_stats(summaries)
     save_json(output_dir / "stats.json", stats)
-    print(f"\nDone! Saved stats → public/data/stats.json")
+    print(f"\nSaved stats → public/data/stats.json")
+
+    # Step 5: sleep, HRV, resting HR and Body Battery (best-effort: a failure never stops the sync)
+    if not args.no_wellness:
+        print("\nFetching wellness (sleep, HRV, Body Battery)...")
+        try:
+            from wellness import sync_wellness
+            sync_wellness(api, output_dir / "wellness.json")
+        except Exception as e:
+            print(f"  WARNING: wellness: {e}")
+
+    print("\nDone!")
     print("Run 'npm run dev' to open the app.")
 
 

@@ -1,4 +1,5 @@
-import type { ActivitySummary, FitnessPoint, HRZone, UserSettings } from '../types/garmin'
+import type { ActivitySummary, FitnessPoint, HRZone, Shoe, UserSettings } from '../types/garmin'
+import { addDaysIso, localIsoDate } from './date'
 
 // ─── TSS Estimation ─────────────────────────────────────────────────────────
 
@@ -241,4 +242,81 @@ function findPRsForSport(
     }
     return best
   }).filter(Boolean) as PR[]
+}
+
+// ─── Shoes ──────────────────────────────────────────────────────────────────
+
+export const SHOE_RECENT_DAYS = 28
+const SHOE_LAST_RUNS = 5
+
+export interface ShoeSummary {
+  shoe: Shoe
+  retired: boolean
+  /** Garmin gave the activity list (or the pair has none): the figures below need it. */
+  hasActivityList: boolean
+  /** Activities of the pair that are in activities.json. */
+  inHistory: number
+  recentKm: number | null       // last SHOE_RECENT_DAYS days, today included
+  lastUsed: string | null       // YYYY-MM-DD
+  lastRuns: ActivitySummary[]
+  overLimit: boolean
+}
+
+export interface DoubleAssignment {
+  id: number
+  activity: ActivitySummary | null
+  shoes: string[]
+}
+
+/**
+ * Crosses a pair from gear.json with the local activities. The total km are Garmin's,
+ * never recomputed: an activity on two pairs counts in both, as Garmin counts it.
+ */
+export function summarizeShoe(
+  shoe: Shoe,
+  byId: Map<number, ActivitySummary>,
+  today: string = localIsoDate(),
+): ShoeSummary {
+  const acts = shoe.activityIds
+    .map(id => byId.get(id))
+    .filter((a): a is ActivitySummary => a !== undefined)
+    .sort((a, b) => b.startTime.localeCompare(a.startTime))
+  // An empty list is a fact when Garmin counts no activities, not a list it withheld
+  const hasActivityList = shoe.activityIds.length > 0 || shoe.totalActivities === 0
+  const since = addDaysIso(today, -(SHOE_RECENT_DAYS - 1))
+  const recent = acts.filter(a => a.startTime.slice(0, 10) >= since && a.startTime.slice(0, 10) <= today)
+  const km = recent.reduce((sum, a) => sum + (a.distance || 0), 0)
+  return {
+    shoe,
+    retired: shoe.status === 'retired' || shoe.dateEnd !== null,
+    hasActivityList,
+    inHistory: acts.length,
+    // Without activities.json, zero would be wrong
+    recentKm: hasActivityList && byId.size > 0 ? Math.round(km * 10) / 10 : null,
+    lastUsed: acts.length > 0 ? acts[0].startTime.slice(0, 10) : null,
+    lastRuns: acts.filter(a => a.sport === 'running').slice(0, SHOE_LAST_RUNS),
+    overLimit: !!shoe.maximumKm && shoe.totalKm !== null && shoe.totalKm > shoe.maximumKm,
+  }
+}
+
+// Active pairs by last use, retired ones by the day they were retired (newest first)
+export function sortShoes(summaries: ShoeSummary[]): { active: ShoeSummary[]; retired: ShoeSummary[] } {
+  const desc = (a: string | null, b: string | null) => (b ?? '').localeCompare(a ?? '')
+  const active = summaries.filter(s => !s.retired)
+    .sort((a, b) => desc(a.lastUsed, b.lastUsed) || desc(a.shoe.dateBegin, b.shoe.dateBegin))
+  const retired = summaries.filter(s => s.retired)
+    .sort((a, b) => desc(a.shoe.dateEnd, b.shoe.dateEnd) || desc(a.shoe.dateBegin, b.shoe.dateBegin))
+  return { active, retired }
+}
+
+// Activities that Garmin has on two pairs or more at once, newest first
+export function findDoubleAssignments(gear: Shoe[], byId: Map<number, ActivitySummary>): DoubleAssignment[] {
+  const pairs = new Map<number, string[]>()
+  for (const s of gear) {
+    for (const id of new Set(s.activityIds)) pairs.set(id, [...(pairs.get(id) ?? []), s.name])
+  }
+  return [...pairs.entries()]
+    .filter(([, shoes]) => shoes.length > 1)
+    .map(([id, shoes]) => ({ id, activity: byId.get(id) ?? null, shoes }))
+    .sort((a, b) => (b.activity?.startTime ?? '').localeCompare(a.activity?.startTime ?? '') || b.id - a.id)
 }
