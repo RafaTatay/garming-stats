@@ -6,6 +6,8 @@ import { formatPace, formatDuration, formatDistance, formatDate, sportLabel } fr
 import { HR_ZONE_DEFS } from '../utils/calculations'
 import ActivityMap from '../components/ActivityMap'
 import MetricCard from '../components/MetricCard'
+import LapsChart, { LapDrift } from '../components/LapsChart'
+import { lapsWithSpeed } from '../utils/laps'
 
 export default function ActivityDetailPage() {
   const { id } = useParams<{ id: string }>()
@@ -121,6 +123,10 @@ export default function ActivityDetailPage() {
           <h2 className="text-xs text-slate-500 uppercase tracking-wider mb-3">
             Splits ({detail.laps.length} km)
           </h2>
+          {(act.sport === 'running' || act.sport === 'cycling') && lapsWithSpeed(detail.laps) >= 2 && (
+            <LapsChart laps={detail.laps} sport={act.sport} />
+          )}
+          {act.sport === 'running' && <LapDrift laps={detail.laps} />}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
